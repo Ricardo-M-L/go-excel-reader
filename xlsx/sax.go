@@ -1,11 +1,15 @@
 package xlsx
 
 import (
+	"bufio"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+
+	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/transform"
 
 	"github.com/jloor/go-excel-reader/internal/cells"
 	"github.com/jloor/go-excel-reader/numfmt"
@@ -17,11 +21,24 @@ import (
 // registry we accept the encodings the spec permits and reject anything else
 // with a clear message. Silently misdecoding text is worse than refusing it.
 func newDecoder(r io.Reader) *xml.Decoder {
+	buffered := bufio.NewReader(r)
+	prefix, _ := buffered.Peek(2)
+	utf16Encoded := len(prefix) == 2 && ((prefix[0] == 0xff && prefix[1] == 0xfe) || (prefix[0] == 0xfe && prefix[1] == 0xff))
+	r = buffered
+	if utf16Encoded {
+		// XML requires a BOM for UTF-16. Decode before xml.Decoder sees the
+		// declaration: its tokenizer itself only accepts UTF-8 bytes.
+		r = transform.NewReader(buffered, unicode.UTF16(unicode.BigEndian, unicode.ExpectBOM).NewDecoder())
+	}
 	d := xml.NewDecoder(r)
 	d.CharsetReader = func(charset string, input io.Reader) (io.Reader, error) {
 		switch strings.ToLower(charset) {
 		case "", "utf-8", "utf8", "us-ascii", "ascii":
 			return input, nil
+		case "utf-16":
+			if utf16Encoded {
+				return input, nil // already decoded, including byte-order handling
+			}
 		}
 		return nil, fmt.Errorf("unsupported XML charset %q", charset)
 	}
