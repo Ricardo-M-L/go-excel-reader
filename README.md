@@ -1,7 +1,7 @@
 # go-excel-reader
 
 A streaming reader for `.xlsx`, `.xls` (BIFF8) and `.csv` files. Pure Go, no CGo,
-one dependency (`golang.org/x/text`, used only for CSV character encodings).
+one dependency (`golang.org/x/text`, used for CSV and XML character encodings).
 
 It is a port of the core of [ExcelDataReader](https://github.com/ExcelDataReader/ExcelDataReader)
 (C#, MIT) and keeps that library's cursor model: advance a sheet, advance a row,
