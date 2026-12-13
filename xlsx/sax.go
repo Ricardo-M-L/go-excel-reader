@@ -43,6 +43,8 @@ func newDecoder(r io.Reader) *xml.Decoder {
 // anything the format cannot express keeps that allocation tied to reality.
 const maxColumns = 16384
 
+const maxRows = 1048576
+
 func columnIndex(ref string) (int, bool) {
 	col := 0
 	i := 0
@@ -117,15 +119,20 @@ func (s *sheetScanner) readRow(start xml.StartElement) error {
 	rowNum := 0
 	for _, a := range start.Attr {
 		if a.Name.Local == "r" {
-			if n, err := strconv.Atoi(a.Value); err == nil {
-				rowNum = n
+			n, err := strconv.Atoi(a.Value)
+			if err != nil || n < 1 || n > maxRows {
+				return fmt.Errorf("xlsx: row index %q is outside 1..%d", a.Value, maxRows)
 			}
+			rowNum = n
 		}
 	}
 	if rowNum > 0 {
 		s.rowIdx = rowNum - 1
 	} else {
 		s.rowIdx = s.nextImplicitRow
+	}
+	if s.rowIdx >= maxRows {
+		return fmt.Errorf("xlsx: implicit row exceeds %d rows", maxRows)
 	}
 	s.nextImplicitRow = s.rowIdx + 1
 
@@ -195,9 +202,14 @@ func (s *sheetScanner) readCell(start xml.StartElement, prevCol int) (int, cells
 
 	col := prevCol + 1
 	if ref != "" {
-		if c, ok := columnIndex(ref); ok {
-			col = c
+		c, ok := columnIndex(ref)
+		if !ok {
+			return 0, cells.Cell{}, fmt.Errorf("xlsx: cell reference %q has an invalid column", ref)
 		}
+		col = c
+	}
+	if col >= maxColumns {
+		return col, cells.Cell{}, fmt.Errorf("xlsx: implicit cell exceeds %d columns", maxColumns)
 	}
 
 	var (
