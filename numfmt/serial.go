@@ -84,14 +84,16 @@ func TimeToSerial(t time.Time, date1904 bool) float64 {
 	t = t.UTC()
 	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 
+	// time.Time.Sub saturates at about 292 years. Calendar dates supported by
+	// Excel extend to year 9999, so count whole days using Unix seconds.
 	var serial float64
 	if date1904 {
-		serial = math.Round(day.Sub(epoch1904).Hours() / 24)
+		serial = math.Round(float64(day.Unix()-epoch1904.Unix()) / 86400)
 	} else {
-		serial = math.Round(day.Sub(epoch1900).Hours() / 24)
+		serial = math.Round(float64(day.Unix()-epoch1900.Unix()) / 86400)
 		// Undo the phantom leap day for dates before 1900-03-01.
 		if serial < 61 {
-			serial = math.Round(day.Sub(epoch1900Early).Hours() / 24)
+			serial = math.Round(float64(day.Unix()-epoch1900Early.Unix()) / 86400)
 		}
 	}
 
